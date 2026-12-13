@@ -1,8 +1,10 @@
+import { pianoSlot, startPianoSample } from './pianoSamples.ts'
+
 const tuning = [40, 45, 50, 55, 59, 64]
 const positions = [0, 2, 5, 8, 11]
 const slotSeconds = 6 // Each MP3 holds one note per string, low E first.
 const recordings = new Map<number, AudioBuffer>()
-const pianoSlot = 7 // One stereo recording per major third, ascending from the file's base note.
+const pianoRelease = 0.48
 const pianoBanks = new Map<string, AudioBuffer>()
 
 // Prepare the instrument without opening an output device before a user gesture.
@@ -43,15 +45,15 @@ function synthesize(context: AudioContext, midi: number) {
 }
 
 // Fallback piano. The paired fundamental beats gently as the brighter partials decay.
-function struckString(context: AudioContext, midi: number) {
+function struckString(context: AudioContext, midi: number, seconds: number) {
   const rate = 22050
-  const buffer = context.createBuffer(1, rate * 4, rate)
+  const buffer = context.createBuffer(1, Math.ceil(rate * seconds), rate)
   const data = buffer.getChannelData(0)
   const frequency = 440 * 2 ** ((midi - 69) / 12)
   for (const [ratio, level] of [[1, 0.14], [1.0019, 0.064], [2.001, 0.092], [3.004, 0.06], [4.011, 0.03], [6.033, 0.014]]) {
     const phase = 2 * Math.PI * frequency * ratio / rate
     // A two-sample resonator avoids evaluating a sine for every sample of a chord.
-    const damping = 1.1 + ratio ** 2 * 0.23
+    const damping = (1.1 + ratio ** 2 * 0.23) * Math.min(1, 4 / seconds)
     const decay = Math.exp(-damping / rate)
     const coefficient = 2 * Math.cos(phase) * decay
     const length = Math.min(data.length, rate * Math.log(level / 0.0001) / damping)
@@ -73,20 +75,32 @@ type Voice = {
   gain: GainNode
   key?: string
   start: number
-  end: number
+  sequenced: boolean
+  release: number
+  pedal?: { up: number; down: number }
+  cut?: number
 }
 
-function damp(voice: Voice, when: number, fade = 0.045) {
-  const end = when <= voice.start ? when : when + fade
-  if (end >= voice.end) return
-  voice.end = end
-  if (when <= voice.start) {
-    voice.source.stop(when)
+// A piano key has a natural release. A later attack on the same key or
+// string can cut it short, but that attack may still be cancelled by Loop.
+function scheduleEnd(voice: Voice, now = voice.source.context.currentTime) {
+  const { source, gain, start, release, cut = Infinity } = voice
+  if (cut <= start) {
+    source.stop(cut)
     return
   }
-  voice.gain.gain.cancelScheduledValues(when)
-  voice.gain.gain.setTargetAtTime(0, when, fade / 6)
-  voice.source.stop(end)
+  gain.gain.cancelScheduledValues(now)
+  if (release >= now && release < cut) gain.gain.setTargetAtTime(0, release, pianoRelease / 6)
+  if (cut < release + pianoRelease) gain.gain.setTargetAtTime(0, cut, 0.045 / 6)
+  const end = Math.min(release + pianoRelease, cut + 0.045)
+  // Replacing a queued stop on a guitar string restores its full sample.
+  source.stop(Number.isFinite(end) ? end : start + slotSeconds / source.playbackRate.value)
+}
+
+function cutAt(voice: Voice, when: number) {
+  if (when >= (voice.cut ?? Infinity) || when >= voice.release + pianoRelease) return
+  voice.cut = when
+  scheduleEnd(voice)
 }
 
 class InstrumentAudio {
@@ -96,6 +110,7 @@ class InstrumentAudio {
   private strings: StereoPannerNode[] = []
   private voices = new Set<Voice>()
   private pianoRequested = false
+  private pedalDown = false
 
   preparePiano() {
     if (this.pianoRequested || typeof OfflineAudioContext === 'undefined') return
@@ -153,15 +168,29 @@ class InstrumentAudio {
     if (voice.key) {
       for (const other of this.voices) {
         if (other.key !== voice.key) continue
-        if (other.start <= voice.start) damp(other, voice.start)
-        else damp(voice, other.start)
+        if (other.start <= voice.start) cutAt(other, voice.start)
+        else cutAt(voice, other.start)
       }
     }
     voice.source.onended = () => this.voices.delete(voice)
     this.voices.add(voice)
   }
 
-  piano(midi: number, when = this.now(), velocity = 0.78, duration = 3): () => void {
+  // Adjust a scheduled damper without attacking the key again. Never revive
+  // a released key or change a manually played note.
+  setPedal(down: boolean) {
+    if (down === this.pedalDown) return
+    this.pedalDown = down
+    const now = this.now()
+    for (const voice of this.voices) {
+      const pedal = voice.pedal
+      if (!pedal || voice.release <= now || (voice.cut ?? Infinity) <= now) continue
+      voice.release = Math.max(now, down ? pedal.down : pedal.up)
+      scheduleEnd(voice, now)
+    }
+  }
+
+  piano(midi: number, when = this.now(), velocity = 0.78, duration = 3, toBarEnd?: number): () => void {
     if (!Number.isInteger(midi) || midi < 36 || midi > 84 || velocity <= 0) return () => {}
     this.preparePiano()
     const context = this.getContext()
@@ -172,23 +201,36 @@ class InstrumentAudio {
     const recording = pianoBanks.get(`${soft ? 'soft' : 'medium'}-${base}`)
       ?? pianoBanks.get(`${soft ? 'medium' : 'soft'}-${base}`)
     const source = context.createBufferSource()
-    source.buffer = recording ?? struckString(context, midi)
-    if (recording) source.playbackRate.value = 2 ** ((midi - root) / 12)
     const gain = context.createGain()
     gain.gain.value = Math.min(1, velocity) * (recording ? 1.22 : 1)
     source.connect(gain).connect(this.master!)
-    const offset = recording ? (root - base) / 4 * pianoSlot : 0
-    source.start(start, offset, pianoSlot)
-    const voice = { source, gain, key: `piano-${midi}`, start, end: Infinity }
-    this.track(voice)
-
     // Give even a quick tap time for the hammer attack before lowering the damper.
-    const release = (at: number) => damp(voice, Math.max(start + 0.085, at), 0.48)
-    release(start + duration)
-    return () => release(context.currentTime)
+    const length = Math.max(0.085, duration)
+    const maximum = Math.max(length, toBarEnd ?? 0)
+    const seconds = maximum + pianoRelease
+    if (recording) {
+      startPianoSample(source, recording, start, (root - base) / 4 * pianoSlot, 2 ** ((midi - root) / 12), seconds)
+    } else {
+      source.buffer = struckString(context, midi, seconds)
+      source.start(start)
+    }
+    const voice: Voice = {
+      source, gain, key: `piano-${midi}`, start, sequenced: toBarEnd !== undefined,
+      release: start + (this.pedalDown ? maximum : length),
+    }
+    if (toBarEnd !== undefined) voice.pedal = { up: start + length, down: start + maximum }
+    scheduleEnd(voice)
+    this.track(voice)
+    return () => {
+      const now = context.currentTime
+      const release = Math.max(start + 0.085, now)
+      if (release >= voice.release || !this.voices.has(voice)) return
+      voice.release = release
+      scheduleEnd(voice, now)
+    }
   }
 
-  pluck(stringIndex: number, fret: number, when = this.now(), velocity = 0.8) {
+  pluck(stringIndex: number, fret: number, when = this.now(), velocity = 0.8, sequenced = false) {
     if (fret < 0 || tuning[stringIndex] === undefined || velocity <= 0) return
     const context = this.getContext()
     const start = Math.max(when, context.currentTime)
@@ -202,7 +244,7 @@ class InstrumentAudio {
     gain.gain.value = Math.min(velocity, 1) * (recording ? 1.3 + 0.08 * Math.random() : 0.94)
     source.connect(gain).connect(this.strings[stringIndex])
     source.start(start, recording ? stringIndex * slotSeconds : 0, slotSeconds)
-    this.track({ source, gain, key: `guitar-${stringIndex}`, start, end: Infinity })
+    this.track({ source, gain, key: `guitar-${stringIndex}`, start, sequenced, release: Infinity })
   }
 
   click(accent: boolean, when = this.now()) {
@@ -221,12 +263,32 @@ class InstrumentAudio {
     gain.gain.value = accent ? 0.145 : 0.096
     source.connect(gain).connect(this.master!)
     source.start(start)
-    this.track({ source, gain, start, end: Infinity })
+    this.track({ source, gain, start, sequenced: true, release: Infinity })
+  }
+
+  cancelFrom(when: number, clicksOnly = false) {
+    for (const voice of this.voices) {
+      if (!voice.sequenced || voice.start < when || (clicksOnly && voice.key)) continue
+      voice.source.stop(when)
+      this.voices.delete(voice)
+    }
+    if (clicksOnly) return
+    // A pending manual strum can still replace a cancelled chart note.
+    for (const voice of this.voices) {
+      if (voice.cut === undefined || voice.cut < when) continue
+      voice.cut = undefined
+      for (const other of this.voices) {
+        if (other.key === voice.key && other.start > voice.start && other.start >= when) {
+          voice.cut = Math.min(voice.cut ?? Infinity, other.start)
+        }
+      }
+      scheduleEnd(voice)
+    }
   }
 
   stop() {
     const now = this.now()
-    for (const voice of this.voices) damp(voice, now)
+    for (const voice of this.voices) cutAt(voice, now)
     this.voices.clear()
   }
 }

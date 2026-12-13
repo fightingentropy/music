@@ -32,14 +32,15 @@ export function scoreFor(song: Song, instrument: Instrument, hands: Hands): Song
 export function heldAt(song: Song<NoteEvent>, position: number, sustain: boolean) {
   const index = Math.floor(position)
   const beat = (position - index) * song.beats
-  const ringing = new Map<number, { key: PianoKey; velocity: number; beatsLeft: number }>()
+  const ringing = new Map<number, { key: PianoKey; velocity: number; beatsLeft: number; keyBeatsLeft: number }>()
   for (const hit of song.bars[index]?.hits ?? []) {
     if (!('keys' in hit)) continue
     if (hit.beat > beat + 1e-7) break
-    const beatsLeft = (sustain ? song.beats : hit.beat + hit.duration) - beat
+    const keyBeatsLeft = Math.max(0, hit.beat + hit.duration - beat)
+    const beatsLeft = sustain ? song.beats - beat : keyBeatsLeft
     for (const key of hit.keys) {
       if (hit.beat >= beat - 1e-7 || beatsLeft <= 0) ringing.delete(key.midi)
-      else ringing.set(key.midi, { key, velocity: hit.velocity, beatsLeft })
+      else ringing.set(key.midi, { key, velocity: hit.velocity, beatsLeft, keyBeatsLeft })
     }
   }
   return [...ringing.values()]

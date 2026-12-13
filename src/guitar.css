@@ -160,7 +160,7 @@
   border: 2px solid var(--accent);
   box-shadow: 0 1px 3px #0009;
 }
-.sounding .ring { background: #ffd5ad; box-shadow: 0 0 10px var(--accent); }
+.ring.plucked { background: #ffd5ad; box-shadow: 0 0 10px var(--accent); }
 .open-string:hover, .sounding .open-string { color: var(--accent); }
 .positions { flex: 1; z-index: 1; }
 .positions button {
@@ -190,12 +190,12 @@
   background: linear-gradient(#ff8849, #ff6c2c);
   box-shadow: 0 2px 5px #1d0e07bc, 0 0 11px #ff65264f, inset 0 1px 1px #ffebc7ba;
 }
-.sounding .held, .marker.plucked {
+.marker.plucked {
   background: #ffedd7;
   box-shadow: 0 0 0 2px var(--accent), 0 0 15px #ff6c22;
   scale: 1.08;
 }
-.lefty .sounding .held, .lefty .marker.plucked { scale: -1.08 1.08; }
+.lefty .marker.plucked { scale: -1.08 1.08; }
 .fret-labels {
   height: var(--board-footer);
   align-items: center;

@@ -1,22 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { audio } from './audio'
 import { chords, type Chord, type Song } from './music'
-import { chordKeys, heldAt, scoreFor, type NoteEvent, type Instrument, type Hands } from './instruments'
-import type { PianoKey } from './pianoMusic'
-import { adjacentNote, atLoop, scheduledNotes, secondsPerBar, sectionAt } from './timing'
-
-function strike(keys: PianoKey[], when: number, velocity: number, length: number) {
-  for (const key of keys) {
-    const energy = velocity * (key.hand === 'left' ? 0.88 : 1)
-    audio.piano(key.midi, when, energy, length)
-  }
-}
+import { chordKeys, scoreFor, type NoteEvent, type Instrument, type Hands } from './instruments'
+import { createPlayback, strike } from './playback'
+import { adjacentNote, secondsPerBar } from './timing'
 
 export function playChord(chord: Chord, instrument: Instrument = 'guitar', hands: Hands = 'both') {
   void audio.unlock()
   const now = audio.now()
   if (instrument === 'piano') {
-    strike(chordKeys(chord.name, hands), now, .72, 1.6)
+    strike(audio, chordKeys(chord.name, hands), now, .72, 1.6)
   } else {
     chord.frets.forEach((fret, string) => {
       if (fret >= 0) audio.pluck(string, fret, now + string * 0.018, 0.74)
@@ -58,7 +51,7 @@ export function usePlayer(source: Song, instrument: Instrument, hands: Hands, su
       else {
         setPreview(audition)
         void audio.unlock()
-        if ('keys' in audition) strike(audition.keys, audio.now(), .75, 1.1)
+        if ('keys' in audition) strike(audio, audition.keys, audio.now(), .75, 1.1)
         else audio.pluck(audition.string, audition.fret)
       }
     }
@@ -72,44 +65,35 @@ export function usePlayer(source: Song, instrument: Instrument, hands: Hands, su
     setPlaying(true)
   }, [playing, song, pause, seek])
 
+  const controls = useRef({ loop, metronome, sustain })
+  const refresh = useRef<() => void>(undefined)
+  useEffect(() => {
+    controls.current = { loop, metronome, sustain }
+    refresh.current?.()
+  }, [loop, metronome, sustain])
+
   useEffect(() => {
     if (!playing) return
-    const start = cursor.current
-    const origin = audio.now() + 0.025
-    const repeat = loop ? sectionAt(song, start) : null
-    let scheduled = start
-    for (const { key, velocity, beatsLeft } of heldAt(song, start, sustain)) {
-      const seconds = beatsLeft * duration / song.beats
-      if (seconds > .08) strike([key], origin, velocity * .8, seconds)
-    }
-
-    // The same fractional bar stays selected when changing instruments or tempo.
+    const advance = createPlayback(song, cursor.current, duration, audio)
+    let ended = false
     function tick() {
-      const now = audio.now()
-      const current = Math.max(start, start + (now - origin) / duration)
-      const next = current + 0.11 / duration
-      const from = Math.max(scheduled, current - 0.035 / duration)
-      for (const cue of scheduledNotes(song, from, next, repeat, metronome)) {
-        const when = origin + (cue.at - start) * duration
-        if ('accent' in cue) audio.click(cue.accent, when)
-        else if ('keys' in cue) {
-          const hold = sustain ? song.beats - cue.beat : cue.duration
-          strike(cue.keys, when, cue.velocity, hold * duration / song.beats)
-        } else audio.pluck(cue.string, cue.fret, when, cue.velocity)
-      }
-      scheduled = next
-      cursor.current = Math.min(atLoop(current, repeat), song.bars.length)
+      if (ended) return
+      cursor.current = advance(controls.current)
       setPosition(cursor.current)
-      if (cursor.current >= song.bars.length) setPlaying(false)
+      ended = cursor.current >= song.bars.length
+      if (ended) setPlaying(false)
     }
 
     tick()
+    refresh.current = tick
     const timer = window.setInterval(tick, 25)
     return () => {
+      refresh.current = undefined
       window.clearInterval(timer)
-      audio.stop()
+      // Let the final chord decay naturally when the song finishes.
+      if (!ended) audio.stop()
     }
-  }, [playing, song, duration, revision, loop, metronome, sustain])
+  }, [playing, song, duration, revision])
 
   const step = useCallback((change: number) => {
     if (detail) {

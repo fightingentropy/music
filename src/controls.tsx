@@ -61,11 +61,17 @@ export function Modal({ children, title, close, className = '' }: {
   </dialog>
 }
 
+export type RangeSetter = (value: number, dragStart?: number) => void
+
 export function Range({ value, set, label, min=0, max=1, step=0.01, text }: {
-  value:number; set:(value:number) => void; label:string; min?:number; max?:number; step?:number; text?:string
+  value:number; set:RangeSetter; label:string; min?:number; max?:number; step?:number; text?:string
 }) {
+  const dragStart = useRef<number>(undefined)
+  function endDrag() { dragStart.current = undefined }
   return <input aria-label={label} type="range" min={min} max={max} step={step} value={value}
-    onChange={event => set(event.currentTarget.valueAsNumber)} aria-valuetext={text}
+    onPointerDown={() => { dragStart.current = value }}
+    onPointerUp={endDrag} onPointerCancel={endDrag} onBlur={endDrag} onKeyDown={endDrag}
+    onChange={event => set(event.currentTarget.valueAsNumber, dragStart.current)} aria-valuetext={text}
     style={{'--value': (value - min) / (max - min) * 100 + '%'} as CSSProperties} />
 }
 

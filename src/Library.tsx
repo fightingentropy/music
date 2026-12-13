@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { audio } from './audio'
 import { ChevronDown, Heart, Metronome, Music2, Search, X } from 'lucide-react'
 import { chords, songs, type Song, type Chord } from './music'
 import { Diagram } from './Guitar'
@@ -102,7 +103,11 @@ export function Chords({active, left, pick, instrument, hands}: {
     </div>
     <div className="chord-grid">
       {filtered.map(chord =>
-        <button className="chord-card" key={chord.name} onClick={() => {pick(chord); playChord(chord, instrument, hands)}}
+        <button className="chord-card" key={chord.name} onClick={() => {
+          audio.stop()
+          pick(chord)
+          playChord(chord, instrument, hands)
+        }}
           aria-current={chord === active} title={chord.fullName}>
           <strong>{chord.name}</strong>
           {instrument === 'piano' ? <PianoDiagram name={chord.name}/> : <Diagram chord={chord} left={left}/>}

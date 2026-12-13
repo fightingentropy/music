@@ -57,7 +57,20 @@ export function detectPitch(samples: Float32Array, sampleRate: number): number |
     if (depth >= best * (period ? 0.3 : 1)) continue
     period = lag + offset
     best = depth
-    if (best < 0.01) break
+
+    // A loud second harmonic can produce a very deep dip at half the period.
+    // Check the waveform at the original resolution before ending the search.
+    const delay = period * step
+    const whole = Math.floor(delay)
+    const fraction = delay - whole
+    let residual = 0
+    for (let i = 0; i < windowSize * step; i += step) {
+      const j = i + whole
+      const repeated = samples[j] + fraction * (samples[j + 1] - samples[j])
+      residual += (samples[i] - repeated) ** 2
+    }
+    // Stop only when the residual has less than 0.8% of the signal's power.
+    if (residual < 0.008 * variance * windowSize) break
   }
   if (!period) return null
   const hz = rate / period

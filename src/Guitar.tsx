@@ -78,15 +78,16 @@ export const Guitar = memo(function Guitar({
             const target = chord.frets[s]
             const active = !!(activeStrings & 1 << s) || (strum && target >= 0)
             const manual = plucked !== null && Math.floor(plucked / 13) === s ? plucked % 13 : null
+            const soundingFret = manual ?? (active ? target : null)
             const thickness = [6.5, 5.5, 4.5, 3.1, 2.4, 1.65][s]
-            return <div key={s} className={`string-row ${active || manual !== null ? 'sounding' : ''}`}
+            return <div key={s} className={`string-row ${soundingFret !== null ? 'sounding' : ''}`}
               style={{ '--gauge': thickness + 'px' } as CSSProperties}>
               <div className={`wire ${s < 4 ? 'wound' : ''}`} />
               <button className="open-string" onClick={() => pick(s, 0)}
                 aria-label={`Play open ${tuning[s]} string ${6 - s}`}>
                 <b>{tuning[s]}</b>
-                <span className={`open-symbol ${target === 0 || manual === 0 ? 'ring' : ''}`}>
-                  {manual !== 0 && target < 0 ? '×' : ''}
+                <span className={`open-symbol ${soundingFret === 0 ? 'ring plucked' : target === 0 ? 'ring' : ''}`}>
+                  {soundingFret !== 0 && target < 0 ? '×' : ''}
                 </span>
               </button>
               <div className="positions" onPointerLeave={() => { dragString.current = null }}>
@@ -110,7 +111,7 @@ export const Guitar = memo(function Guitar({
                     onClick={event => {
                       if (event.detail === 0 || !mousePluck.current) pick(s, f)
                     }}>
-                    <span className={`marker ${isHeld ? 'held' : ''} ${manual === f ? 'plucked' : ''}`}>
+                    <span className={`marker ${isHeld ? 'held' : ''} ${soundingFret === f ? 'plucked' : ''}`}>
                       {isHeld && !noteMode ? finger : note}
                     </span>
                   </button>

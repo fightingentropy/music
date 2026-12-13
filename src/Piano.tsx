@@ -97,7 +97,8 @@ function usePianoInput(mapped: boolean, sustain: boolean) {
     if (!mapped) return
     function down(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
-      if (event.target instanceof HTMLInputElement || document.querySelector('dialog[open]')) return
+      if (event.target instanceof HTMLInputElement && event.target.type !== 'range') return
+      if (document.querySelector('dialog[open]')) return
       const midi = boundMidi.get(event.key.toLowerCase())
       if (midi === undefined) return
       event.preventDefault()

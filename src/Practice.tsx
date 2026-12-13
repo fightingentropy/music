@@ -4,7 +4,7 @@ import {
   SkipBack, SkipForward, Volume1, Volume2, VolumeX,
 } from 'lucide-react'
 import { chords } from './music'
-import { Menu, Range } from './controls'
+import { Menu, Range, type RangeSetter } from './controls'
 import { Diagram } from './Guitar'
 import { PianoDiagram } from './Piano'
 import { pitch } from './instruments'
@@ -83,10 +83,21 @@ export function Progression({ player, left }: { player: Player; left:boolean }) 
   useLayoutEffect(() => {
     const row = list.current!
     const card = row.children[index - start] as HTMLElement
-    const rightEdge = card.offsetLeft + card.offsetWidth
-    if (index === start || card.offsetLeft < row.scrollLeft || rightEdge + 60 > row.scrollLeft + row.clientWidth) {
-      row.scrollTo({ left: card.offsetLeft - (index === start ? 0 : 22), behavior: playing && index !== start ? 'smooth' : 'instant' })
+    function reveal(smooth: boolean) {
+      const rightEdge = card.offsetLeft + card.offsetWidth
+      if (index === start || card.offsetLeft < row.scrollLeft || rightEdge + 60 > row.scrollLeft + row.clientWidth) {
+        row.scrollTo({ left: card.offsetLeft - (index === start ? 0 : 22), behavior: smooth && index !== start ? 'smooth' : 'instant' })
+      }
     }
+    reveal(playing)
+    let width = row.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (row.clientWidth === width) return
+      width = row.clientWidth
+      reveal(false)
+    })
+    observer.observe(row)
+    return () => observer.disconnect()
   }, [index, start, song, playing, detail])
 
   return <section className="progression" aria-label="Song chart">
@@ -132,11 +143,10 @@ export function Progression({ player, left }: { player: Player; left:boolean }) 
 }
 
 const speeds = [.25, .5, .65, .75, .85, 1, 1.25, 1.5]
-export function Transport({ player, volume, setVolume }: {
-  player: Player; volume:number; setVolume:(volume:number) => void
+export function Transport({ player, volume, setVolume, toggleMute }: {
+  player: Player; volume:number; setVolume:RangeSetter; toggleMute:() => void
 }) {
   const { song, position, step, toggle, seek, loop, setLoop, playing, speed, setSpeed, metronome, setMetronome } = player
-  const mutedVolume = useRef(0.85)
   const time = clock(position * secondsPerBar(song))
   const length = clock(song.bars.length * secondsPerBar(song))
   const Volume = volume === 0 ? VolumeX : volume < .5 ? Volume1 : Volume2
@@ -176,10 +186,7 @@ export function Transport({ player, volume, setVolume }: {
           <span className="separator"/>
           <div className="volume">
             <button className="icon-btn" aria-label={volume === 0 ? 'Unmute' : 'Mute'}
-              title={volume === 0 ? 'Unmute' : 'Mute'} onClick={() => {
-                if (volume) mutedVolume.current = volume
-                setVolume(volume ? 0 : mutedVolume.current)
-              }}><Volume size={21}/></button>
+              title={volume === 0 ? 'Unmute' : 'Mute'} onClick={toggleMute}><Volume size={21}/></button>
             <Range label="Volume" value={volume} set={setVolume} text={Math.round(volume * 100) + '%'}/>
           </div>
         </div>

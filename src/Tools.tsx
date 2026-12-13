@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AudioLines, Mic, Square } from 'lucide-react'
 import { audio } from './audio'
 import { listenForPitch } from './pitch'
-import { Modal, Range, Segments } from './controls'
+import { Modal, Range, Segments, type RangeSetter } from './controls'
 
 const strings = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4']
 const frequencies = [82.407, 110, 146.832, 195.998, 246.942, 329.628]
@@ -67,7 +67,7 @@ export type Preferences = {
   piano:boolean; mapped:boolean; setMapped:(value:boolean) => void
   left:boolean; setLeft:(left:boolean) => void
   noteMode:boolean; setNotes:(show:boolean) => void
-  volume:number; setVolume:(v:number) => void
+  volume:number; setVolume:RangeSetter
 }
 
 export function Settings({close, left, setLeft, noteMode, setNotes, volume, setVolume, piano, mapped, setMapped}: Preferences & {close:() => void}) {

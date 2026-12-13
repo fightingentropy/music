@@ -51,7 +51,16 @@ export default function App() {
   const [guitarNotes, setGuitarNotes] = usePreference('notes', false)
   const [pianoNotes, setPianoNotes] = usePreference('pianoNotes', false)
   const [left, setLeft] = usePreference('left', false)
-  const [volume, setVolume] = usePreference('volume', 0.8)
+  const [level, setLevel] = usePreference('volume', 0.8)
+  // Older versions stored zero for mute, with no saved level to restore.
+  const [muted, setMuted] = usePreference('muted', level === 0)
+  const unmutedLevel = level > 0 ? level : 0.8
+  const volume = muted ? 0 : unmutedLevel
+  function setVolume(value: number, dragStart?: number) {
+    if (value > 0) setLevel(value)
+    else if (dragStart) setLevel(dragStart)
+    setMuted(value === 0)
+  }
   const song = songs.find(option => option.id === songId) ?? songs[0]
   const player = usePlayer(song, instrument, hands, sustain)
   const active = chords[song.bars[player.index].chord]
@@ -155,7 +164,7 @@ export default function App() {
           : <Guitar {...board} left={left} chord={active} activeStrings={player.activeStrings} expanded={expanded} onExpand={onExpand}/>}
         <Progression player={player} left={left}/>
       </main>
-      <Transport player={player} {...mixer} />
+      <Transport player={player} {...mixer} toggleMute={() => setMuted(value => !value)} />
     </>}
     {page === 'Songs' && <main className="wrap"><Songs {...{pick, favorites, favorite}}/></main>}
     {page === 'Chords' && <main className="wrap library">
