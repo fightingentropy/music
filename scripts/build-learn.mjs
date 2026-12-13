@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
 
@@ -7,13 +7,19 @@ const reader = resolve(root, '../greek/site')
 const output = join(root, 'dist-learn')
 const greek = join(output, 'greek')
 const html = readFileSync(join(reader, 'index.html'), 'utf8')
-const manifest = JSON.parse(readFileSync(join(reader, 'site.webmanifest'), 'utf8'))
+if (!html.includes('<link rel="canonical" href="https://learn.erlin.org/greek/">')) {
+  throw new Error('Rebuild the Greek reader with node ../greek/tools/build.mjs before staging Learn.')
+}
 
-// The reader embeds all the media references in its JSON. Only copy runtime
-// files, never the raw voice indexes, build inputs or other project files.
-const pictures = new Set(html.match(/(?<=")img\/[\w/-]+\.webp(?=")/g))
-const voices = new Set(html.match(/(?<=")audio\/[\w/-]+\.mp4(?=")/g))
-if (!pictures.size || !voices.has('audio/alphabet.mp4') || !voices.has('audio/theos/alphabet.mp4')) {
+// Books and the word indexes load on demand. The reader build lists their
+// current files and every referenced recording and illustration.
+const assets = JSON.parse(readFileSync(join(reader, 'data/assets.json'), 'utf8'))
+if (assets.some(file => !/^(?:img\/[\w/-]+\.webp|img\/placeholder\.svg|sounds\/page-turn\.mp3|audio\/[\w/-]+\.mp4|data\/web\/[\w-]+\.[a-f0-9]{12}\.json)$/.test(file))) {
+  throw new Error('Unexpected path in the Greek asset list.')
+}
+const pictures = assets.filter(file => file.endsWith('.webp'))
+const voices = assets.filter(file => file.endsWith('.mp4'))
+if (!pictures.length || !voices.includes('audio/alphabet.mp4') || !voices.includes('audio/theos/alphabet.mp4')) {
   throw new Error('The Greek reader needs a complete build with illustrations and both recorded voices.')
 }
 
@@ -29,12 +35,18 @@ for (const font of ['fraunces', 'inter', 'manrope']) {
   }
 }
 
-for (const file of [...pictures, ...voices, 'img/placeholder.svg', 'sounds/page-turn.mp3', 'favicon.ico', 'apple-touch-icon.png', 'icons']) {
+for (const file of [...assets, 'favicon.ico', 'apple-touch-icon.png', 'icons', 'site.webmanifest']) {
   cpSync(join(reader, file), join(greek, file), { recursive: true })
 }
+// Tabs opened before the move to lesson packs still use these numbered files.
+for (const dir of ['audio', 'audio/theos']) {
+  for (const file of readdirSync(join(reader, dir))) {
+    if (/^w-\d+\.mp4$/.test(file)) cpSync(join(reader, dir, file), join(greek, dir, file))
+  }
+}
 
-// Leave the original reader usable at its own local server root. Its library,
-// audio and page-turn URLs are already relative to the index document.
+// The reader owns its canonical URL and uses relative asset paths.
+// Add the link back to Learn only in the shared build.
 const back = `<a href="/" class="all-subjects" aria-label="All subjects" title="All subjects">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
 </a>`
@@ -49,14 +61,9 @@ const readerStyle = `
   @media (max-width: 340px) { .h-brand { font-size: 15px; } .h-nav a { padding-inline: 4px; font-size: 13px; } }
 `
 const readerPage = html
-  .replaceAll('href="/', 'href="/greek/')
-  .replaceAll('https://learn.erlin.org/', 'https://learn.erlin.org/greek/')
-  .replace('</style>', readerStyle + '</style>\n<link rel="canonical" href="https://learn.erlin.org/greek/">')
+  .replace('</style>', readerStyle + '</style>')
   .replace('<a class="h-brand"', back + '<a class="h-brand"')
 writeFileSync(join(greek, 'index.html'), readerPage)
-manifest.start_url = manifest.scope = '/greek/'
-for (const icon of manifest.icons) icon.src = '/greek' + icon.src
-writeFileSync(join(greek, 'site.webmanifest'), JSON.stringify(manifest, null, 2))
-console.log('Staged Greek with', pictures.size, 'illustrations and', voices.size, 'recordings.')
+console.log('Staged Greek with', pictures.length, 'illustrations and', voices.length, 'recordings.')
 
 await build({ root, base: '/music/', build: { outDir: join(output, 'music') } })
