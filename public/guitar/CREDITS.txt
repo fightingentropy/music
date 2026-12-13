@@ -1,0 +1,8 @@
+Steel-string guitar recordings
+Meta Creative Audio, Meta Open Sound — Meta Steel Guitar
+https://github.com/facebookincubator/Meta-open-sound/tree/main/systems/instruments/meta-steel-guitar
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+
+Each position-N.mp3 contains six recordings at fret N, from low E to high E.
+The open high E uses Vel01 and the remaining notes use Vel02. Notes were
+trimmed, leveled, pitch corrected, faded and encoded to MP3.

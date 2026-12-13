@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learn — Greek and Music</title>
+  <meta name="description" content="Read and listen to illustrated Greek stories, or play along with songs on guitar and piano.">
+  <link rel="canonical" href="https://learn.erlin.org/">
+  <link rel="icon" href="/learn.svg" type="image/svg+xml">
+  <script>
+    // Fragments from the original library are only visible in the browser.
+    function followReaderBookmark() {
+      if (/^#(?:alphabet|guide|about|level-[0-7]|l[1-7]-\d+)$/.test(location.hash)) {
+        location.replace('/greek/' + location.search + location.hash)
+      }
+    }
+    followReaderBookmark()
+    addEventListener('hashchange', followReaderBookmark)
+    try {
+      if (localStorage.getItem('learn.theme') === 'dark') document.documentElement.dataset.theme = 'dark'
+    } catch {}
+  </script>
+  <link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/learn.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 46 40" fill="none" aria-hidden="true">
+        <path d="M11 21a12 12 0 0 1 24 0" fill="#ffab37"/>
+        <path d="M23 2v3M11 6l2 2.5M35 6l-2 2.5M4 14l3 1M42 14l-3 1" stroke="#f47a28" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M2 23q11 0 21 8 10-8 21-8v10q-10 0-21 5-11-5-21-5Z" fill="currentColor"/>
+        <path d="M6 17q10 1 17 8 7-7 17-8v10q-10 0-17 7-7-7-17-7Z" fill="currentColor" stroke="var(--paper)" stroke-width="2.4" stroke-linejoin="round"/>
+      </svg>
+      Learn
+    </div>
+    <button id="theme" aria-label="Dark mode" aria-pressed="false" title="Dark mode" hidden>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 14.2A9 9 0 0 1 9.8 3.3a9 9 0 1 0 10.9 10.9Z"/></svg>
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+    </button>
+  </header>
+  <main>
+    <h1>What would you like to <em>learn?<svg viewBox="0 0 190 15" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#ffb336" d="M1 11Q56-4 146 2Q183 5 189 10Q190 13 180 11Q98 3 35 12L5 15Q0 15 1 11Z"/>
+    </svg></em></h1>
+    <nav aria-label="Subjects">
+      <a href="/greek/" class="greek">
+        <div class="cover"></div>
+        <div class="info">
+          <h2>Greek</h2>
+          <p>Read illustrated stories and hear each word pronounced in Greek.</p>
+          <span class="arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+        </div>
+      </a>
+      <a href="/music/" class="music">
+        <div class="cover"></div>
+        <div class="info">
+          <h2>Music</h2>
+          <p>Play along on guitar or piano and follow the chords as each song unfolds.</p>
+          <span class="arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span>
+        </div>
+      </a>
+    </nav>
+  </main>
+  <script>
+    const toggle = document.querySelector('#theme')
+    const root = document.documentElement
+    toggle.hidden = false
+    toggle.setAttribute('aria-pressed', root.dataset.theme === 'dark')
+    toggle.addEventListener('click', () => {
+      const dark = root.dataset.theme !== 'dark'
+      root.dataset.theme = dark ? 'dark' : 'light'
+      toggle.setAttribute('aria-pressed', dark)
+      try { localStorage.setItem('learn.theme', root.dataset.theme) } catch {}
+    })
+  </script>
+</body>
+</html>

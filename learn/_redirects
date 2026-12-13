@@ -1,0 +1,7 @@
+# Keep assets reachable by Greek readers with a tab open during the move.
+/apple-touch-icon.png /greek/apple-touch-icon.png 301
+/site.webmanifest /greek/site.webmanifest 301
+/audio/* /greek/audio/:splat 301
+/img/* /greek/img/:splat 301
+/icons/* /greek/icons/:splat 301
+/sounds/* /greek/sounds/:splat 301

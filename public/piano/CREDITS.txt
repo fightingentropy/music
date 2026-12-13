@@ -1,0 +1,8 @@
+Steinway B grand piano recordings
+Versilian Studios LLC and contributors, Versilian Community Sample Library
+https://github.com/sgossner/VCSL/tree/master/Chordophones/Zithers/Grand%20Piano%2C%20Steinway%20B/NoSus
+CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+
+Stereo close-microphone recordings from C2 through C6, sampled in major thirds
+at soft (vl2) and medium (vl3) dynamics. The recordings were trimmed, leveled,
+pitch corrected, faded and encoded as MP3 files with seven seconds per note.
